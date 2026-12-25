@@ -19,11 +19,13 @@ Ouvrir http://localhost:3000. Il est possible de créer un compte mais aucune pa
 - Retrait volontaire sans point d'élimination ; les équipements et compétences stockées rejoignent la défausse ; le personnage retourne à la pile aléatoire.
 - Le dernier personnage est immédiatement remplacé. Son retrait volontaire consomme le recrutement du tour ; un remplacement forcé par une compétence n'a pas cette restriction.
 - Mélange de la défausse lorsque la pioche est vide.
+- Aucun système de personnage : une compétence requiert par défaut un personnage du même deck. Les exceptions peuvent être définies explicitement (allowedHeroDecks). La règle de compatibilité des équipements reste à définir.
 - Les cartes et règles particulières des anciens decks ne font pas partie des règles centrales.
 - Les récupérations d'une compétence stockée utilisent par défaut un droit de pioche ; un deck peut définir une exception.
 
 ## Déclarer un nouveau deck
-Le catalogue dans public/cards.mjs expose registerDeck({id,name,heroes,equipment,actions}). Chaque identifiant de carte est unique et les définitions acceptent le nom, les systèmes (sys), le nombre d'exemplaires (copies) et les propriétés nécessaires à la carte. Les actions génériques savent infliger des dégâts aux joueurs, soigner, piocher, éliminer un personnage et stocker une compétence. Les nouvelles mécaniques spécifiques doivent être implémentées et testées au moment de concevoir le deck.
+Le catalogue dans public/cards.mjs expose registerDeck({id,name,heroes,equipment,actions}). Chaque identifiant de carte est unique et les définitions acceptent le nom, le nombre d'exemplaires (copies) et les propriétés nécessaires à la carte. Les actions génériques savent infliger des dégâts aux joueurs, soigner, piocher, éliminer un personnage et stocker une compétence. Les nouvelles mécaniques spécifiques doivent être implémentées et testées au moment de concevoir le deck.
+Le brouillon Augustin (2 personnages, 2 équipements) est saisi dans deckDrafts ; il n’est pas publié tant que ses compétences ne sont pas définies.
 Le catalogue accepte 2–3 decks distincts. Un deck seul est possible uniquement pendant les tests du premier deck, avant l'arrivée d'un second deck. Les decks fictifs d'engine.test.mjs ne sont pas publiés.
 Les anciennes parties contenant un deck retiré ne sont plus accessibles, mais les comptes et leurs anciennes données ne sont pas supprimés.
 
