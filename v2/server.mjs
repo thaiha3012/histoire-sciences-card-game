@@ -18,7 +18,8 @@ async function body(req){let s='';for await(const chunk of req){s+=chunk;if(s.le
 const fail=(msg,status=400)=>{const e=Error(msg);e.status=status;throw e}
 const ownRoom=(r,u)=>r?.members.includes(u);
 const summary=r=>({code:r.code,host:db.users[r.members[0]]?.name,mode:r.mode,public:r.public,count:r.members.length+(r.mode==='bot'?1:0),status:r.state?(r.state.winner===null?'playing':'finished'):'waiting',deckIds:r.deckIds});
-const roomFor=u=>Object.values(db.rooms).find(r=>ownRoom(r,u)&&(!r.state||r.state.winner===null));
+const availableRoom=r=>Array.isArray(r.deckIds)&&r.deckIds.length>0&&r.deckIds.every(id=>Object.hasOwn(decks,id))&&(!r.state||r.state.version===3);
+const roomFor=u=>Object.values(db.rooms).find(r=>availableRoom(r)&&ownRoom(r,u)&&(!r.state||r.state.winner===null));
 const attempts=new Map();
 function limit(req,key){const id=req.socket.remoteAddress+'|'+key,now=Date.now(),a=attempts.get(id)||[];const recent=a.filter(t=>now-t<60000);if(recent.length>=12)fail('Trop de tentatives. Réessayez dans une minute.',429);recent.push(now);attempts.set(id,recent);}
 function login(res,key){const t=randomBytes(32).toString('hex');db.sessions[hash(t)]={user:key,expires:Date.now()+30*86400000};save();json(res,200,{name:db.users[key].name},{'Set-Cookie':cookie(t)})}
@@ -38,12 +39,12 @@ const server=http.createServer(async(req,res)=>{
  const u=Object.hasOwn(db.users,key)?db.users[key]:null;const derived=scryptSync(pass,u?.salt||'invalid-user-salt',64);if(!u||!timingSafeEqual(derived,Buffer.from(u.password,'hex')))fail('Identifiants incorrects.',401);return login(res,key)
  }
  const u=auth(req);if(!u)fail('Connectez-vous.',401);
- if(p==='/api/me'&&m==='GET')return json(res,200,{name:db.users[u].name,room:roomFor(u)?.code||null,decks:Object.entries(decks).map(([id,d])=>({id,name:d.name})),rooms:Object.values(db.rooms).filter(r=>r.public&&!r.state&&r.mode==='duel'&&r.members.length===1).map(summary)});
+ if(p==='/api/me'&&m==='GET')return json(res,200,{name:db.users[u].name,room:roomFor(u)?.code||null,decks:Object.entries(decks).map(([id,d])=>({id,name:d.name})),rooms:Object.values(db.rooms).filter(r=>availableRoom(r)&&r.public&&!r.state&&r.mode==='duel'&&r.members.length===1).map(summary)});
  if(p==='/api/logout'&&m==='POST'){const t=req.headers.cookie?.match(/hs_session=([a-f0-9]+)/)?.[1];if(t)delete db.sessions[hash(t)];save();return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)})}
  if(p==='/api/create'&&m==='POST'){const b=await body(req);if(roomFor(u))fail('Vous avez déjà une salle active.');const mode=b.mode==='bot'?'bot':'duel',deckIds=b.deckIds;if(!Array.isArray(deckIds))fail('Sélectionnez des decks.');newGame(['A','B'],deckIds);let code;do{code=randomBytes(5).toString('hex').toUpperCase()}while(db.rooms[code]);const r={code,mode,public:mode==='duel'&&b.public===true,members:[u],deckIds,rev:0,state:null};if(mode==='bot')r.state=newGame([db.users[u].name,'Bot'],deckIds);db.rooms[code]=r;save();return json(res,200,state(r,u))}
- if(p==='/api/join'&&m==='POST'){const b=await body(req),r=db.rooms[String(b.code||'').toUpperCase()];if(!r)fail('Salle introuvable.',404);if(ownRoom(r,u))return json(res,200,state(r,u));if(roomFor(u)||r.state||r.mode!=='duel'||r.members.length!==1)fail('Salle indisponible.');r.members.push(u);r.state=newGame(r.members.map(k=>db.users[k].name),r.deckIds);r.rev++;save();return json(res,200,state(r,u))}
+ if(p==='/api/join'&&m==='POST'){const b=await body(req),r=db.rooms[String(b.code||'').toUpperCase()];if(!r||!availableRoom(r))fail('Salle introuvable.',404);if(ownRoom(r,u))return json(res,200,state(r,u));if(roomFor(u)||r.state||r.mode!=='duel'||r.members.length!==1)fail('Salle indisponible.');r.members.push(u);r.state=newGame(r.members.map(k=>db.users[k].name),r.deckIds);r.rev++;save();return json(res,200,state(r,u))}
  const match=p.match(/^\/api\/room\/([A-F0-9]{10})(?:\/(action|leave))?$/);if(!match)fail('Page introuvable.',404);
- const r=db.rooms[match[1]];if(!ownRoom(r,u))fail('Salle inaccessible.',403);
+ const r=db.rooms[match[1]];if(!ownRoom(r,u))fail('Salle inaccessible.',403);if(!availableRoom(r))fail('Ancienne version du deck : partie archivée.',410);
  if(advance(r))save();
  if(!match[2]&&m==='GET')return json(res,200,state(r,u));
  if(match[2]==='leave'&&m==='POST'){if(r.state&&r.state.winner===null)fail('Une partie en cours ne peut pas être supprimée.');if(!r.state)delete db.rooms[r.code];save();return json(res,200,{ok:true})}
