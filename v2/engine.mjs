@@ -36,7 +36,7 @@ export function removeHero(g,owner,heroUid,{attacker=null,exclude=false}={}){
  checkWin(g);
 }
 function checkWin(g){if(g.winner!==null)return;for(let i=0;i<2;i++){if(player(g,i).kills>=RULES.kills){g.winner=i;g.reason='3 personnages éliminés';break;}if(player(g,1-i).hp<=0){g.winner=i;g.reason='PV adverses épuisés';break;}}if(g.winner!==null)log(g,player(g,g.winner).name+' remporte la partie !');}
-export function usable(h,s){return !!h&&(!s.sys?.length||s.sys.some(x=>characters[h.id].sys.includes(x)))}
+export function usable(h,s){const deck=h&&characters[h.id]?.deck;return !!deck&&!!s&&(deck===s.deck||s.allowedHeroDecks?.includes(deck)===true)}
 const isDamage=s=>Number.isFinite(s.damage)&&s.damage>0;
 const targetFor=(g,i,s,a)=>s.target==='ownHero'?hero(player(g,i),a.target):hero(player(g,1-i),a.target);
 function validateTarget(g,i,h,s,a){if(s.removeHero||s.target==='enemyHero'||s.target==='ownHero'){const t=targetFor(g,i,s,a);assert(t,'Choisissez un personnage compatible.');if(s.onlyTarget)assert(t.id===s.onlyTarget,'Cible incompatible.');if(s.removeHero){assert(s.target!=='ownHero','La cible doit être adverse.');assert(!s.excludeHero||player(g,1-i).heroes.length>1||g.heroPile.length,'Aucun personnage de remplacement disponible.')}}}
@@ -69,8 +69,8 @@ export function act(g,i,a){
  case 'removeEq':{const h=hero(p,a.hero),e=equipment(h,a.equipment);assert(e,'Équipement absent.');dropEquip(g,h,e);break;}
  case 'retrieve':{const h=hero(p,a.hero),e=equipment(h,a.equipment);assert(e,'Équipement absent.');const c=e.stored.find(c=>c.uid===a.card);assert(c,'Carte indisponible.');if(!eq[e.id].freeRetrieve){assert(g.rights>0,'Aucun droit de pioche.');g.rights--}e.stored.splice(e.stored.indexOf(c),1);p.hand.push(c);break;}
  case 'play':{const c=findCard(p,a.card),h=hero(p,a.actor);assert(c&&h,'Carte ou personnage absent.');
- if(c.kind===C.EQ){assert(h.equipment.length<RULES.equipment,'Trois équipements maximum.');assert(usable(h,eq[c.id]),'Personnage incompatible.');take(p,c);h.equipment.push({...c,stored:[]});break;}
- const s=skills[c.id];assert(s&&!s.reaction,'Carte de réaction.');assert(usable(h,s),'Personnage incompatible.');validateTarget(g,i,h,s,a);take(p,c);
+ if(c.kind===C.EQ){assert(h.equipment.length<RULES.equipment,'Trois équipements maximum.');take(p,c);h.equipment.push({...c,stored:[]});break;}
+ const s=skills[c.id];assert(s&&!s.reaction,'Carte de réaction.');assert(usable(h,s),'Cette compétence requiert un personnage de son deck.');validateTarget(g,i,h,s,a);take(p,c);
  const react=eligible(g,i,c,h);if(react.length)g.pending={i,card:c,actor:h.uid,action:a,deadline:Date.now()+45000};else resolveSkill(g,i,c,h,a);break;}
  case 'end':assert(p.hand.length<=RULES.hand,'Défaussez ou jouez '+(p.hand.length-RULES.hand)+' carte(s) avant de terminer le tour.');g.turn=1-i;if(g.turn===0)g.round++;begin(g);break;
  default:throw Error('Action inconnue.');
@@ -84,7 +84,7 @@ export function bot(g,i){
  if(g.turn!==i)return;const p=player(g,i),o=player(g,1-i);
  if(canAdd(g,i)){act(g,i,{type:'add'});continue}
  if(g.rights&&(g.draw.length||g.discard.length)){act(g,i,{type:'draw'});continue}
- let played=false;for(const c of [...p.hand]){const s=skills[c.id];if(c.kind===C.EQ){const h=p.heroes.find(h=>h.equipment.length<RULES.equipment&&usable(h,eq[c.id]));if(h){act(g,i,{type:'play',card:c.uid,actor:h.uid});played=true;break}}else if(s&&!s.reaction&&(isDamage(s)||s.removeHero||s.heal&&p.hp<RULES.hp-50)){const h=p.heroes.find(h=>usable(h,s));const t=(s.target==='ownHero'?p:o).heroes.find(t=>!s.onlyTarget||s.onlyTarget===t.id);if(h&&t&&!(s.removeHero&&s.excludeHero&&o.heroes.length===1&&!g.heroPile.length)){act(g,i,{type:'play',card:c.uid,actor:h.uid,target:t.uid});played=true;break}}}
+ let played=false;for(const c of [...p.hand]){const s=skills[c.id];if(c.kind===C.EQ){const h=p.heroes.find(h=>h.equipment.length<RULES.equipment);if(h){act(g,i,{type:'play',card:c.uid,actor:h.uid});played=true;break}}else if(s&&!s.reaction&&(isDamage(s)||s.removeHero||s.heal&&p.hp<RULES.hp-50)){const h=p.heroes.find(h=>usable(h,s));const t=(s.target==='ownHero'?p:o).heroes.find(t=>!s.onlyTarget||s.onlyTarget===t.id);if(h&&t&&!(s.removeHero&&s.excludeHero&&o.heroes.length===1&&!g.heroPile.length)){act(g,i,{type:'play',card:c.uid,actor:h.uid,target:t.uid});played=true;break}}}
  if(played)continue;
  if(p.hand.length>RULES.hand){act(g,i,{type:'discard',card:p.hand[0].uid});continue}
  act(g,i,{type:'end'});return;
