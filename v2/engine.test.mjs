@@ -21,3 +21,14 @@ test('empty draw pile reshuffles discard',()=>{const g=game(),p=g.players[0];g.d
 test('private view has no opposing hand or draw contents',()=>{const g=game();const v=view(g,0);assert.equal(v.players[1].hand.length,0);assert.equal(v.players[1].handCount,4);assert.equal(v.draw,undefined);assert.equal(v.heroPile,undefined)});
 test('mix 2–3 registered decks, no 1 when catalog expanded',()=>{registerDeck({id:'fixture2',name:'Test only 2',heroes:{hero2:{name:'Hero 2'}},actions:{hit2:{name:'Hit 2',damage:50,copies:2}}});registerDeck({id:'fixture3',name:'Test only 3',heroes:{hero3:{name:'Hero 3'}},actions:{hit3:{name:'Hit 3',damage:50,copies:2}}});try{assert.throws(()=>game());const g=newGame(['A','B'],['fixture','fixture2','fixture3']);assert.equal(g.deckIds.length,3);assert.equal(g.heroPile.length,8)}finally{delete decks.fixture2;delete decks.fixture3}});
 test('bot executes legal turn and discards excess before end',()=>{const g=game();act(g,0,{type:'end'});g.players[1].hand.push(...Array.from({length:12},(_,i)=>({uid:'b'+i,kind:C.SK,id:'heal'})));bot(g,1);assert.ok(g.turn===0||g.pending||g.winner!==null);if(g.turn===0)assert.ok(g.players[1].hand.length<=10)});
+test('skill deck identity is enforced, with only explicit exceptions',()=>{
+ registerDeck({id:'foreign',name:'Other fixture',heroes:{foreign_hero:{name:'Foreign hero',copies:2}},actions:{foreign_hit:{name:'Foreign hit',damage:50,copies:2},foreign_exception:{name:'Foreign exception',damage:30,allowedHeroDecks:['fixture']}}});
+ try{
+  const g=newGame(['A','B'],['fixture','foreign']),p=g.players[0],o=g.players[1];
+  p.heroes[0].id='hero';p.hand=[{uid:'foreign1',kind:C.SK,id:'foreign_hit'},{uid:'foreign2',kind:C.SK,id:'foreign_exception'}];o.hand=[];
+  assert.throws(()=>act(g,0,{type:'play',actor:p.heroes[0].uid,card:'foreign1'}),/deck/);
+  assert.equal(p.hand.length,2);
+  act(g,0,{type:'play',actor:p.heroes[0].uid,card:'foreign2'});assert.equal(o.hp,970);
+  p.heroes[0].id='foreign_hero';act(g,0,{type:'play',actor:p.heroes[0].uid,card:'foreign1'});assert.equal(o.hp,920);
+ }finally{delete decks.foreign}
+});
