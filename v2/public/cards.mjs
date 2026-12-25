@@ -10,9 +10,22 @@ export function registerDeck({id,name,heroes={},equipment={},actions={}}){
   if(!idOK(key)||all.has(key)||characters[key]||eq[key]||skills[key]||!d?.name||!Number.isInteger(d.copies??1)||(d.copies??1)<1)throw Error('Carte invalide ou dupliquée : '+key);
   all.add(key);
  }
- for(const [defs,registry] of entries)for(const [key,d] of Object.entries(defs))registry[key]={...d,sys:d.sys||[],deck:id};
+ for(const [defs,registry] of entries)for(const [key,d] of Object.entries(defs))registry[key]={...d,deck:id};
  decks[id]={name,heroes:Object.keys(heroes),equipment:Object.keys(equipment),skills:Object.fromEntries(Object.entries(actions).map(([k,d])=>[k,d.copies??1]))};
  return decks[id];
 }
 export const cardData=c=>(c.kind===C.CHAR?characters:c.kind===C.EQ?eq:skills)[c.id];
 export const cardName=c=>cardData(c)?.name||c.id;
+
+// Complete this definition before publishing through registerDeck().
+export const deckDrafts = {
+ augustin: {
+  id:'augustin',name:'Le problème sceptique d’Augustin',
+  heroes:{saint_augustin:{name:'Saint Augustin',copies:2}},
+  equipment:{
+   de_trinitate_xv:{name:'De Trinitate — Livre XV',copies:1},
+   contra_academicos_iii:{name:'Contra Academicos — Livre III',copies:1}
+  },
+  actions:{}
+ }
+};
