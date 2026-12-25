@@ -1,5 +1,5 @@
 import {randomInt} from 'node:crypto';
-import {C,characters,eq,skills,decks,cardName} from './public/cards.mjs';
+import {C,characters,eq,skills,decks,cardName,skillUsable,authorUsesSkill,freeBookDraw,bookOnBoard} from './public/cards.mjs';
 export const RULES={hp:1000,heroes:3,equipment:3,hand:10,kills:3,openingHand:4};
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 const shuffle=list=>{const a=[...list];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -36,15 +36,17 @@ export function removeHero(g,owner,heroUid,{attacker=null,exclude=false}={}){
  checkWin(g);
 }
 function checkWin(g){if(g.winner!==null)return;for(let i=0;i<2;i++){if(player(g,i).kills>=RULES.kills){g.winner=i;g.reason='3 personnages éliminés';break;}if(player(g,1-i).hp<=0){g.winner=i;g.reason='PV adverses épuisés';break;}}if(g.winner!==null)log(g,player(g,g.winner).name+' remporte la partie !');}
-export function usable(h,s){const deck=h&&characters[h.id]?.deck;return !!deck&&!!s&&(deck===s.deck||s.allowedHeroDecks?.includes(deck)===true)}
+export const usable=skillUsable;
 const isDamage=s=>Number.isFinite(s.damage)&&s.damage>0;
 const targetFor=(g,i,s,a)=>s.target==='ownHero'?hero(player(g,i),a.target):hero(player(g,1-i),a.target);
 function validateTarget(g,i,h,s,a){if(s.removeHero||s.target==='enemyHero'||s.target==='ownHero'){const t=targetFor(g,i,s,a);assert(t,'Choisissez un personnage compatible.');if(s.onlyTarget)assert(t.id===s.onlyTarget,'Cible incompatible.');if(s.removeHero){assert(s.target!=='ownHero','La cible doit être adverse.');assert(!s.excludeHero||player(g,1-i).heroes.length>1||g.heroPile.length,'Aucun personnage de remplacement disponible.')}}}
 function reactionMatch(s,attack,actor){return s.reaction==='any'||s.reaction===attack.id||s.reaction===actor.id}
 function eligible(g,i,attack,actor){return player(g,1-i).hand.filter(c=>c.kind===C.SK&&reactionMatch(skills[c.id],attack,actor)&&player(g,1-i).heroes.some(h=>usable(h,skills[c.id])))}
-function finishCard(g,p,c){const s=skills[c.id],keys=s.store?[s.store]:(s.storeAny||[]);let dst;
- for(const key of keys){for(const ch of p.heroes){dst=ch.equipment.find(e=>e.id===key);if(dst)break}if(dst)break}
- if(dst)dst.stored.push(c);else g.discard.push(c);
+function finishCard(g,i,c,h,a){
+ const s=skills[c.id],dst=bookOnBoard(g,s.book,i);
+ if(dst){dst.stored.push(c);log(g,cardName(c)+' rejoint '+eq[dst.id].name+'.')}
+ else if(a?.returnToTop===true&&authorUsesSkill(h,s)){g.draw.push(c);log(g,cardName(c)+' retourne au sommet de la pioche.')}
+ else g.discard.push(c);
 }
 // Deck-specific effect handlers will be added explicitly as each new deck is defined.
 export function resolveSkill(g,i,c,h,a,cancelled=false){const p=player(g,i),o=player(g,1-i),s=skills[c.id];
@@ -54,12 +56,12 @@ export function resolveSkill(g,i,c,h,a,cancelled=false){const p=player(g,i),o=pl
  if(s.draw)for(let j=0;j<s.draw;j++)if(!draw(g,p))break;
  if(s.removeHero){const t=targetFor(g,i,s,a);removeHero(g,1-i,t.uid,{attacker:i,exclude:s.excludeHero===true})}
  }
- finishCard(g,p,c);checkWin(g);log(g,characters[h.id].name+' : '+s.name+(cancelled?' (annulée)':'')+'.');
+ finishCard(g,i,c,h,a);checkWin(g);log(g,characters[h.id].name+' : '+s.name+(cancelled?' (annulée)':'')+'.');
 }
 export function act(g,i,a){
  assert(i===0||i===1,'Joueur invalide.');assert(g.winner===null,'Partie terminée.');assert(a&&typeof a.type==='string','Action invalide.');
  const p=player(g,i);
- if(g.pending){assert(i===1-g.pending.i&&a.type==='reaction','Réaction adverse en attente.');const x=g.pending,actor=hero(player(g,x.i),x.actor);let cancelled=false;if(a.card){const r=findCard(p,a.card),h=hero(p,a.actor);assert(r&&eligible(g,x.i,x.card,actor).some(c=>c.uid===r.uid)&&usable(h,skills[r.id]),'Réaction invalide.');take(p,r);finishCard(g,p,r);cancelled=true}g.pending=null;resolveSkill(g,x.i,x.card,actor,x.action,cancelled);return;}
+ if(g.pending){assert(i===1-g.pending.i&&a.type==='reaction','Réaction adverse en attente.');const x=g.pending,actor=hero(player(g,x.i),x.actor);let cancelled=false;if(a.card){const r=findCard(p,a.card),h=hero(p,a.actor);assert(r&&eligible(g,x.i,x.card,actor).some(c=>c.uid===r.uid)&&usable(h,skills[r.id]),'Réaction invalide.');take(p,r);finishCard(g,i,r,h,a);cancelled=true}g.pending=null;resolveSkill(g,x.i,x.card,actor,x.action,cancelled);return;}
  assert(i===g.turn,'Ce n’est pas votre tour.');
  switch(a.type){
  case 'draw':assert(g.rights>0,'Aucun droit de pioche.');assert(draw(g,p),'Pioche vide.');g.rights--;break;
@@ -67,10 +69,10 @@ export function act(g,i,a){
  case 'sacrifice':{const h=hero(p,a.hero);assert(h,'Personnage absent.');if(p.heroes.length===1){assert(!g.added,'Remplacement déjà effectué ce tour.');g.added=true}removeHero(g,i,h.uid);break;}
  case 'discard':{const c=findCard(p,a.card);assert(c,'Carte absente.');take(p,c);g.discard.push(c);break;}
  case 'removeEq':{const h=hero(p,a.hero),e=equipment(h,a.equipment);assert(e,'Équipement absent.');dropEquip(g,h,e);break;}
- case 'retrieve':{const h=hero(p,a.hero),e=equipment(h,a.equipment);assert(e,'Équipement absent.');const c=e.stored.find(c=>c.uid===a.card);assert(c,'Carte indisponible.');if(!eq[e.id].freeRetrieve){assert(g.rights>0,'Aucun droit de pioche.');g.rights--}e.stored.splice(e.stored.indexOf(c),1);p.hand.push(c);break;}
+ case 'retrieve':{const h=hero(p,a.hero),e=equipment(h,a.equipment);assert(e,'Équipement absent.');const c=e.stored.find(c=>c.uid===a.card);assert(c,'Carte indisponible.');if(!freeBookDraw(h,e)){assert(g.rights>0,'Aucun droit de pioche.');g.rights--}e.stored.splice(e.stored.indexOf(c),1);p.hand.push(c);break;}
  case 'play':{const c=findCard(p,a.card),h=hero(p,a.actor);assert(c&&h,'Carte ou personnage absent.');
  if(c.kind===C.EQ){assert(h.equipment.length<RULES.equipment,'Trois équipements maximum.');take(p,c);h.equipment.push({...c,stored:[]});break;}
- const s=skills[c.id];assert(s&&!s.reaction,'Carte de réaction.');assert(usable(h,s),'Cette compétence requiert un personnage de son deck.');validateTarget(g,i,h,s,a);take(p,c);
+ const s=skills[c.id];assert(s&&!s.reaction,'Carte de réaction.');assert(usable(h,s),'Cette compétence requiert un personnage de son deck ou son livre équipé.');validateTarget(g,i,h,s,a);take(p,c);
  const react=eligible(g,i,c,h);if(react.length)g.pending={i,card:c,actor:h.uid,action:a,deadline:Date.now()+45000};else resolveSkill(g,i,c,h,a);break;}
  case 'end':assert(p.hand.length<=RULES.hand,'Défaussez ou jouez '+(p.hand.length-RULES.hand)+' carte(s) avant de terminer le tour.');g.turn=1-i;if(g.turn===0)g.round++;begin(g);break;
  default:throw Error('Action inconnue.');
