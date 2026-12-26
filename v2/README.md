@@ -22,7 +22,7 @@ Ouvrir http://localhost:3000. Il est possible de créer un compte mais aucune pa
 - Aucun système de personnage : chaque personnage appartient à un deck, chaque livre à un personnage, chaque compétence à un livre. Un personnage peut utiliser toutes les compétences de son deck et celles de ses livres équipés, même d'un autre deck. Les livres peuvent être équipés par n'importe quel personnage.
 - Une compétence résolue rejoint obligatoirement son livre s'il est sur le plateau de l'un des deux joueurs. Si absent, son auteur peut choisir de la replacer au sommet de la pioche ; sinon elle est défaussée. Cas des livres dupliqués, provisoire : priorité à un exemplaire du joueur qui utilise la compétence, puis au premier exemplaire trouvé chez l'adversaire.
 - Récupérer une compétence d'un livre équipé coûte un droit de pioche ; gratuit uniquement si le livre est équipé par son auteur. Le plafond de 10 cartes reste une condition de fin de tour.
-- À confirmer : limite de réutilisation d'une même compétence. Sans limite, le retour automatique au livre et la récupération gratuite peuvent créer une boucle infinie. Le prototype suit pour l'instant la règle littérale sans inventer de restriction.
+- Chaque carte physique de compétence est utilisable une fois par tour (y compris les réactions et les compétences annulées). Le compteur suit son UID même lorsqu’elle revient dans un livre, la main ou la pioche. Il est remis à zéro au début de chaque tour. Les cartes peuvent spécifier maxUsesPerTurn pour une limite supérieure ; les exemplaires distincts ont des compteurs indépendants.
 - Les cartes et règles particulières des anciens decks ne font pas partie des règles centrales.
 
 ## Déclarer un nouveau deck
