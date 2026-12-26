@@ -11,7 +11,10 @@ export function registerDeck({id,name,heroes={},equipment={},actions={}}){
   all.add(key);
  }
  for(const [key,b] of Object.entries(equipment))if(!Object.hasOwn(heroes,b.author))throw Error('Auteur du livre manquant : '+key);
- for(const [key,a] of Object.entries(actions))if(!Object.hasOwn(equipment,a.book))throw Error('Livre de la compétence manquant : '+key);
+ for(const [key,a] of Object.entries(actions)){
+  if(!Object.hasOwn(equipment,a.book))throw Error('Livre de la compétence manquant : '+key);
+  if(!Number.isInteger(a.maxUsesPerTurn??1)||(a.maxUsesPerTurn??1)<1)throw Error('Limite d’utilisations invalide : '+key);
+ }
  for(const [defs,registry] of entries)for(const [key,d] of Object.entries(defs))registry[key]={...d,deck:id};
  decks[id]={name,heroes:Object.keys(heroes),equipment:Object.keys(equipment),skills:Object.fromEntries(Object.entries(actions).map(([k,d])=>[k,d.copies??1]))};
  return decks[id];
@@ -42,4 +45,9 @@ export function bookOnBoard(g,book,preferred){
  // A skill must return to a displayed copy. For duplicated books, prefer the user's own copy.
  for(const i of [preferred,1-preferred])for(const h of g.players[i].heroes){const e=h.equipment.find(e=>e.id===book);if(e)return e}
  return null;
+}
+
+export function skillUsesRemaining(g,c){
+ const limit=skills[c.id]?.maxUsesPerTurn??1,used=g.usesThisTurn?.[c.uid]??0;
+ return Math.max(0,limit-used);
 }
