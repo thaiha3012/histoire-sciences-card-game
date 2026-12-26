@@ -43,7 +43,7 @@ test('book on opposing board receives skill even from author choosing topdeck',(
  act(g,0,{type:'play',actor:h.uid,card:'s1',returnToTop:true});assert.equal(b.stored[0].uid,'s1');assert.equal(g.discard.length,0);assert.notEqual(g.draw.at(-1).uid,'s1');
 });
 test('foreign book is equippable and enables its skills, with paid retrieval unless on author',()=>{
- registerDeck({id:'booksfixture',name:'Book fixture',heroes:{reader:{name:'Reader',copies:2}},equipment:{reader_book:{name:'Reader book',author:'reader'}},actions:{reader_hit:{name:'Reader hit',book:'reader_book',damage:40,copies:2}}});
+ registerDeck({id:'booksfixture',name:'Book fixture',heroes:{reader:{name:'Reader',copies:2}},equipment:{reader_book:{name:'Reader book',author:'reader'}},actions:{reader_hit:{name:'Reader hit',book:'reader_book',damage:40,copies:2,maxUsesPerTurn:2}}});
  try{
  const g=newGame(['A','B'],['fixture','booksfixture']),p=g.players[0],o=g.players[1],h=p.heroes[0];h.id='hero';o.hand=[];p.hand=[{uid:'b',kind:C.EQ,id:'reader_book'},{uid:'s',kind:C.SK,id:'reader_hit'}];
  assert.throws(()=>act(g,0,{type:'play',actor:h.uid,card:'s'}),/deck/);
@@ -60,4 +60,29 @@ test('book belonging to another hero in same deck does not provide free retrieva
 test('registration requires every book to have an author and every skill to have a book',()=>{
  assert.throws(()=>registerDeck({id:'invalid',name:'Bad',heroes:{wrong_hero:{name:'Wrong'}},equipment:{wrong_book:{name:'Wrong'}}}),/Auteur/);
  assert.throws(()=>registerDeck({id:'invalid',name:'Bad',heroes:{wrong_hero:{name:'Wrong'}},actions:{wrong_skill:{name:'Wrong'}}}),/Livre/);
+});
+
+test('a recycled physical skill cannot be used twice in one turn; next turn resets its limit',()=>{
+ const g=game(),p=g.players[0],o=g.players[1],h=p.heroes[0];h.id='hero';p.hand=[{uid:'a',kind:C.SK,id:'hit'},{uid:'b',kind:C.SK,id:'hit'}];o.hand=[];h.equipment.push({id:'item',uid:'book',stored:[]});
+ act(g,0,{type:'play',actor:h.uid,card:'a'});act(g,0,{type:'retrieve',hero:h.uid,equipment:'book',card:'a'});assert.equal(g.rights,1);
+ assert.throws(()=>act(g,0,{type:'play',actor:h.uid,card:'a'}),/limite/);
+ act(g,0,{type:'play',actor:h.uid,card:'b'});assert.equal(o.hp,900);
+ act(g,0,{type:'end'});act(g,1,{type:'end'});act(g,0,{type:'play',actor:h.uid,card:'a'});assert.equal(o.hp,850);
+});
+test('explicit multi-use limit applies to a single physical skill',()=>{
+ registerDeck({id:'multi',name:'Multi',heroes:{multihero:{name:'Multihero',copies:2}},equipment:{multibook:{name:'Multibook',author:'multihero'}},actions:{multiattack:{name:'Multi',book:'multibook',damage:10,maxUsesPerTurn:2,copies:2}}});
+ try{
+ const g=newGame(['A','B'],['fixture','multi']),p=g.players[0],o=g.players[1],h=p.heroes[0];h.id='multihero';o.hand=[];h.equipment.push({uid:'mb',id:'multibook',stored:[]});p.hand=[{uid:'m',kind:C.SK,id:'multiattack'}];
+ for(let i=0;i<2;i++){act(g,0,{type:'play',actor:h.uid,card:'m'});act(g,0,{type:'retrieve',hero:h.uid,equipment:'mb',card:'m'})}
+ assert.equal(o.hp,980);assert.throws(()=>act(g,0,{type:'play',actor:h.uid,card:'m'}),/limite/);assert.equal(g.rights,1);
+ }finally{delete decks.multi}
+});
+test('cancelled skills and reactions each consume their physical-card use',()=>{
+ registerDeck({id:'counterfixture',name:'Counter fixture',heroes:{counterhero:{name:'Counter hero',copies:2}},equipment:{counterbook:{name:'Counter book',author:'counterhero'}},actions:{counterattack:{name:'Attack',book:'counterbook',damage:10,copies:2},counter:{name:'Counter',book:'counterbook',reaction:'any',copies:2}}});
+ try{
+ const g=newGame(['A','B'],['fixture','counterfixture']),p=g.players[0],o=g.players[1],h=p.heroes[0],oh=o.heroes[0];h.id='counterhero';oh.id='counterhero';p.hand=[{uid:'attack-c',kind:C.SK,id:'counterattack'}];o.hand=[{uid:'react-c',kind:C.SK,id:'counter'}];h.equipment.push({id:'counterbook',uid:'cb',stored:[]});
+ act(g,0,{type:'play',actor:h.uid,card:'attack-c'});assert.ok(g.pending);
+ act(g,1,{type:'reaction',actor:oh.uid,card:'react-c'});assert.equal(o.hp,1000);assert.equal(g.usesThisTurn['attack-c'],1);assert.equal(g.usesThisTurn['react-c'],1);
+ act(g,0,{type:'retrieve',hero:h.uid,equipment:'cb',card:'attack-c'});assert.throws(()=>act(g,0,{type:'play',actor:h.uid,card:'attack-c'}),/limite/);
+ }finally{delete decks.counterfixture}
 });
